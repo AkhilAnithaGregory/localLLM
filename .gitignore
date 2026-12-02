@@ -13,11 +13,9 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
 # production
+/out/
+/dist
 /build
 
 # misc
