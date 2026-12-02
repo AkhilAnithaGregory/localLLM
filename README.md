@@ -6,7 +6,7 @@ A local AI chat interface with runtime model selection, vision-model image input
 
 - Node.js 20 or newer
 - [Ollama](https://ollama.com/download) installed and available on `PATH`
-- At least one model pulled into Ollama
+- Ollama running locally (models can be downloaded from within EverMind)
 
 ## Run
 
@@ -15,9 +15,9 @@ npm install
 npm start
 ```
 
-The app starts `ollama run qwen3` at launch. It discovers installed models from Ollama every 10 seconds. The selected model is remembered locally. If Qwen 3 is not installed, the app selects another installed model.
+The app does not download or start a model automatically. It discovers models already installed in Ollama every 10 seconds, and remembers your selected model locally.
 
-The model selector is in the header. If no model is installed, the app explains how to pull one; after using `ollama pull <model>` in a terminal, the selector updates automatically within about 10 seconds.
+Use **Models** in the composer to view installed models and download one directly through Ollama. The manager includes a few suggested models and accepts any model name from the Ollama library. Ollama must be installed and running locally.
 
 ### Analyze images
 
@@ -33,7 +33,7 @@ Set `COMFYUI_URL` to another local HTTP address or `OLLAMA_HOST` to a different 
 COMFYUI_URL=http://127.0.0.1:8188 npm start
 ```
 
-Chat history, image attachments, and theme/model preferences stay on the computer. The app terminates the Ollama CLI process it starts when the app quits; it does not stop a separately managed Ollama service or ComfyUI.
+Chat history, image attachments, and theme/model preferences stay on the computer. The app does not start or stop Ollama or ComfyUI.
 
 ## Build installers
 
