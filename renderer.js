@@ -9,10 +9,15 @@ const input = document.getElementById('userInput');
 const sendButton = document.getElementById('sendButton');
 const clearButton = document.getElementById('clearButton');
 const errorBanner = document.getElementById('errorBanner');
-const connection = document.getElementById('connection');
 const themeButton = document.getElementById('themeButton');
 const modelSelect = document.getElementById('modelSelect');
 const modelNotice = document.getElementById('modelNotice');
+const modelDialog = document.getElementById('modelDialog');
+const installedModels = document.getElementById('installedModels');
+const modelNameInput = document.getElementById('modelNameInput');
+const modelDownloadForm = document.getElementById('modelDownloadForm');
+const downloadModelButton = document.getElementById('downloadModelButton');
+const modelDownloadStatus = document.getElementById('modelDownloadStatus');
 const selectedImagesElement = document.getElementById('selectedImages');
 const imageDialog = document.getElementById('imageDialog');
 const checkpointSelect = document.getElementById('checkpointSelect');
@@ -27,6 +32,7 @@ let models = [];
 let selectedModel = readSetting(MODEL_KEY);
 let sending = false;
 let loadingModels = false;
+let modelsUpdatePromise;
 let generatedAsset;
 const imageDataCache = new Map();
 
@@ -209,67 +215,107 @@ function saveSelectedModel() {
   }
 }
 
-async function updateModels() {
-  if (loadingModels) return;
+function formatModelSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'Size unavailable';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = bytes;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function renderInstalledModels() {
+  installedModels.replaceChildren();
+  if (models.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'model-manager-copy';
+    empty.textContent = 'No models installed yet.';
+    installedModels.append(empty);
+    return;
+  }
+
+  for (const model of models) {
+    const row = document.createElement('div');
+    row.className = 'installed-model';
+    const details = document.createElement('span');
+    details.textContent = `${model.name} · ${formatModelSize(model.size)}`;
+    const useButton = document.createElement('button');
+    useButton.className = 'model-use-button';
+    useButton.type = 'button';
+    useButton.textContent = model.name === selectedModel ? 'Selected' : 'Use';
+    useButton.disabled = model.name === selectedModel;
+    useButton.addEventListener('click', () => {
+      selectedModel = model.name;
+      modelSelect.value = selectedModel;
+      saveSelectedModel();
+      renderInstalledModels();
+      updateSendButton();
+    });
+    row.append(details, useButton);
+    installedModels.append(row);
+  }
+}
+
+function updateModels() {
+  if (modelsUpdatePromise) return modelsUpdatePromise;
   loadingModels = true;
   modelSelect.disabled = true;
   updateSendButton();
 
-  try {
-    const result = await window.qwen.getModels();
-    models = result.models || [];
-    if (!result.connected) {
-      connection.dataset.state = 'error';
-      connection.setAttribute('aria-label', 'Ollama is offline');
-      connection.title = 'Ollama is offline';
-      modelNotice.textContent = 'Ollama is unavailable. Start Ollama to load your installed models.';
-      modelNotice.hidden = false;
-    } else if (models.length === 0) {
-      connection.dataset.state = 'error';
-      connection.setAttribute('aria-label', 'No models installed');
-      connection.title = 'No models installed';
-      modelNotice.textContent = 'No models are installed. Run “ollama pull qwen3” or “ollama pull <model>” in a terminal. The list updates automatically every 10 seconds.';
-      modelNotice.hidden = false;
-    } else {
-      connection.dataset.state = 'connected';
-      connection.setAttribute('aria-label', 'Local models available');
-      connection.title = 'Local models available';
-      modelNotice.hidden = true;
-    }
-
-    const availableNames = models.map((model) => model.name);
-    if (!availableNames.includes(selectedModel)) {
-      selectedModel = availableNames.includes('qwen3')
-        ? 'qwen3'
-        : (availableNames[0] || '');
-      saveSelectedModel();
-    }
-
-    modelSelect.replaceChildren();
-    if (models.length === 0) {
-      const option = document.createElement('option');
-      option.textContent = result.connected ? 'No models installed' : 'Ollama offline';
-      modelSelect.append(option);
-    } else {
-      for (const model of models) {
-        const option = document.createElement('option');
-        option.value = model.name;
-        option.textContent = model.name;
-        modelSelect.append(option);
+  const refresh = (async () => {
+    try {
+      const result = await window.qwen.getModels();
+      models = result.models || [];
+      if (!result.connected) {
+        modelNotice.textContent = 'Ollama is unavailable. Start Ollama to load your installed models.';
+        modelNotice.hidden = false;
+      } else if (models.length === 0) {
+        modelNotice.textContent = 'No models are installed. Open Models to download one directly in the app.';
+        modelNotice.hidden = false;
+      } else {
+        modelNotice.hidden = true;
       }
-      modelSelect.value = selectedModel;
+
+      const availableNames = models.map((model) => model.name);
+      if (!availableNames.includes(selectedModel)) {
+        selectedModel = availableNames.includes('qwen3')
+          ? 'qwen3'
+          : (availableNames[0] || '');
+        saveSelectedModel();
+      }
+
+      modelSelect.replaceChildren();
+      if (models.length === 0) {
+        const option = document.createElement('option');
+        option.textContent = result.connected ? 'No models installed' : 'Ollama offline';
+        modelSelect.append(option);
+      } else {
+        for (const model of models) {
+          const option = document.createElement('option');
+          option.value = model.name;
+          option.textContent = model.name;
+          modelSelect.append(option);
+        }
+        modelSelect.value = selectedModel;
+      }
+      renderInstalledModels();
+    } catch (error) {
+      modelNotice.textContent = `Could not check installed models: ${error.message}`;
+      modelNotice.hidden = false;
+      renderInstalledModels();
+    } finally {
+      loadingModels = false;
+      modelSelect.disabled = models.length === 0;
+      updateSendButton();
     }
-  } catch (error) {
-    connection.dataset.state = 'error';
-    connection.setAttribute('aria-label', 'Could not check installed models');
-    connection.title = 'Could not check installed models';
-    modelNotice.textContent = `Could not check installed models: ${error.message}`;
-    modelNotice.hidden = false;
-  } finally {
-    loadingModels = false;
-    modelSelect.disabled = models.length === 0;
-    updateSendButton();
-  }
+  })();
+  modelsUpdatePromise = refresh.finally(() => {
+    modelsUpdatePromise = undefined;
+  });
+  return modelsUpdatePromise;
 }
 
 async function sendMessage(text) {
@@ -420,6 +466,59 @@ async function generateLocalImage(prompt, checkpoint) {
 document.getElementById('composer').addEventListener('submit', (event) => {
   event.preventDefault();
   sendMessage(input.value);
+});
+
+document.getElementById('modelManagerButton').addEventListener('click', () => {
+  modelDownloadStatus.textContent = '';
+  modelDialog.showModal();
+  updateModels();
+});
+
+document.getElementById('closeModelDialog').addEventListener('click', () => modelDialog.close());
+
+document.querySelectorAll('.model-recommendation').forEach((button) => {
+  button.addEventListener('click', () => {
+    modelNameInput.value = button.dataset.modelName;
+    modelNameInput.focus();
+  });
+});
+
+modelDownloadForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = modelNameInput.value.trim();
+  if (!name || downloadModelButton.disabled) return;
+
+  downloadModelButton.disabled = true;
+  modelNameInput.disabled = true;
+  modelDownloadStatus.textContent = `Preparing to download ${name}…`;
+  const removeProgressListener = window.qwen.onModelPullProgress((progress) => {
+    if (progress.name !== name) return;
+    const hasProgress = Number.isFinite(progress.completed) && Number.isFinite(progress.total) && progress.total > 0;
+    const message = hasProgress
+      ? `${progress.status} · ${Math.round((progress.completed / progress.total) * 100)}% (${formatModelSize(progress.completed)} / ${formatModelSize(progress.total)})`
+      : progress.status;
+    modelDownloadStatus.textContent = `Downloading ${name}: ${message}`;
+  });
+
+  try {
+    await window.qwen.pullModel(name);
+    await updateModels();
+    const installed = models.find((model) => model.name === name);
+    if (!installed) throw new Error('Ollama completed the download, but the model was not found in the installed list.');
+    selectedModel = installed.name;
+    modelSelect.value = selectedModel;
+    saveSelectedModel();
+    renderInstalledModels();
+    updateSendButton();
+    modelDownloadStatus.textContent = `${name} is ready and selected.`;
+    modelNameInput.value = '';
+  } catch (error) {
+    modelDownloadStatus.textContent = `Download failed: ${error.message}`;
+  } finally {
+    removeProgressListener();
+    downloadModelButton.disabled = false;
+    modelNameInput.disabled = false;
+  }
 });
 
 input.addEventListener('input', () => {

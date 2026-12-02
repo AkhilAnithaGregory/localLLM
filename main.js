@@ -1,10 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
-const { spawn } = require('node:child_process');
 const { randomInt, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const DEFAULT_MODEL = 'qwen3';
 const OLLAMA_URL = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
 const COMFYUI_URL = (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, '');
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -15,40 +13,12 @@ const IMAGE_TYPES = new Map([
   ['jpeg', { mimeType: 'image/jpeg', signature: (data) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff }],
   ['webp', { mimeType: 'image/webp', signature: (data) => data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP' }],
 ]);
-let ollamaProcess;
-
 function localEndpoint(rawUrl, serviceName) {
   const url = new URL(rawUrl);
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
     throw new Error(`${serviceName} must use a local HTTP endpoint.`);
   }
   return url.origin;
-}
-
-function startOllama() {
-  try {
-    ollamaProcess = spawn('ollama', ['run', DEFAULT_MODEL], {
-      stdio: ['pipe', 'ignore', 'pipe'],
-    });
-  } catch (error) {
-    console.error('Unable to start Ollama:', error.message);
-    return;
-  }
-
-  ollamaProcess.on('error', (error) => {
-    console.error('Unable to start Ollama:', error.message);
-  });
-  ollamaProcess.stderr.on('data', (data) => {
-    console.error(`Ollama: ${data.toString().trim()}`);
-  });
-  ollamaProcess.on('exit', (code, signal) => {
-    if (code !== 0 && code !== null) {
-      console.error(`Ollama exited with code ${code}`);
-    } else if (signal && signal !== 'SIGTERM') {
-      console.error(`Ollama exited after signal ${signal}`);
-    }
-    ollamaProcess = null;
-  });
 }
 
 function createWindow() {
@@ -134,6 +104,57 @@ ipcMain.handle('ollama:models', async () => {
   } catch (error) {
     return { connected: false, models: [], error: error.message };
   }
+});
+
+ipcMain.handle('ollama:pull', async (event, name) => {
+  if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(name)) {
+    throw new Error('Enter a valid Ollama model name.');
+  }
+
+  const response = await fetch(`${localEndpoint(OLLAMA_URL, 'Ollama')}/api/pull`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, stream: true }),
+  });
+  if (!response.ok) await readJsonResponse(response, 'Ollama');
+  if (!response.body) throw new Error('Ollama did not provide download progress.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let completed = false;
+
+  async function reportLine(line) {
+    if (!line.trim()) return;
+    let update;
+    try {
+      update = JSON.parse(line);
+    } catch {
+      throw new Error('Ollama returned invalid model download progress.');
+    }
+    if (typeof update.error === 'string') throw new Error(update.error);
+    if (typeof update.status === 'string' && !event.sender.isDestroyed()) {
+      event.sender.send('ollama:pull-progress', {
+        name,
+        status: update.status,
+        completed: Number.isFinite(update.completed) ? update.completed : undefined,
+        total: Number.isFinite(update.total) ? update.total : undefined,
+      });
+    }
+    if (update.status === 'success') completed = true;
+  }
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) await reportLine(line);
+    if (done) break;
+  }
+  await reportLine(buffer);
+  if (!completed) throw new Error('Ollama finished without confirming the model download.');
+  return { name };
 });
 
 ipcMain.handle('ollama:chat', async (_event, { model, messages } = {}) => {
@@ -361,18 +382,11 @@ ipcMain.handle('imagegen:save', async (_event, { base64, mimeType, fileName } = 
 });
 
 app.whenReady().then(() => {
-  startOllama();
   createWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
-});
-
-app.on('before-quit', () => {
-  if (ollamaProcess && !ollamaProcess.killed) {
-    ollamaProcess.kill('SIGTERM');
-  }
 });
 
 app.on('window-all-closed', () => {

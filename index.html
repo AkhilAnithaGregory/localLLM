@@ -23,9 +23,6 @@
           <span class="brand-name">EverMind</span>
         </a>
         <div class="topbar-actions">
-          <div class="connection" id="connection" role="status" aria-live="polite" aria-label="Checking local model connection" title="Checking local model connection">
-            <span class="status-dot"></span>
-          </div>
           <button class="icon-button" id="themeButton" type="button" aria-label="Switch to light theme" title="Toggle theme">
             <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
             <svg class="moon-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15.1Z"></path></svg>
@@ -45,14 +42,30 @@
                 <circle cx="14" cy="25" r="1.5"></circle>
               </svg>
             </div>
-            <p class="eyebrow">YOUR PRIVATE AI COMPANION</p>
             <h1>A little more<br /><span>thoughtful.</span></h1>
             <p class="welcome-copy">Ask anything. Your conversation stays right here, powered locally on your device.</p>
-            <button class="suggestion" type="button" data-prompt="What can you help me with?">
-              <span class="suggestion-icon">✳</span>
-              <span>What can you help me with?</span>
-              <span class="suggestion-arrow" aria-hidden="true">↗</span>
-            </button>
+            <div class="suggestions">
+              <button class="suggestion" type="button" data-prompt="What can you help me with?">
+                <span class="suggestion-icon">✳</span>
+                <span>What can you help me with?</span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Help me brainstorm some ideas.">
+                <span class="suggestion-icon">✳</span>
+                <span>Help me brainstorm some ideas.</span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Explain a tricky topic in simple terms.">
+                <span class="suggestion-icon">✳</span>
+                <span>Explain a tricky topic in simple terms.</span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Help me plan my week.">
+                <span class="suggestion-icon">✳</span>
+                <span>Help me plan my week.</span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
           </div>
           <div class="message-list" id="messageList"></div>
         </section>
@@ -70,6 +83,7 @@
                     <option>Looking for models…</option>
                   </select>
                 </div>
+                <button class="tool-button" id="modelManagerButton" type="button">Models</button>
                 <button class="tool-button" id="attachButton" type="button" title="Attach images for a vision-capable model">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 10.8 12.8 5.5a3 3 0 0 1 4.2 4.2l-7.1 7.1a5 5 0 0 1-7.1-7.1l7.1-7.1"></path></svg>
                   <span>Add image</span>
@@ -89,9 +103,40 @@
             </div>
           </form>
           <p class="disclaimer">AI can make mistakes. Image analysis needs a vision model; generation uses local ComfyUI.</p>
+          <p class="copyright">© Designed and developed by Akhil Anitha Gregory . 2026</p>
         </div>
       </main>
     </div>
+
+    <dialog class="image-dialog model-dialog" id="modelDialog" aria-labelledby="modelDialogTitle">
+      <section class="image-dialog-card">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">MODEL CONFIGURATION</p>
+            <h2 id="modelDialogTitle">Models</h2>
+          </div>
+          <button class="icon-button" id="closeModelDialog" type="button" aria-label="Close model manager">×</button>
+        </div>
+        <h3 class="model-section-title">Installed on this computer</h3>
+        <div class="model-list" id="installedModels" aria-live="polite"></div>
+        <h3 class="model-section-title">Get a model</h3>
+        <p class="model-manager-copy">Choose a suggestion or enter any model name from the Ollama library. It downloads directly to Ollama on this computer.</p>
+        <div class="recommended-models">
+          <button class="model-recommendation" type="button" data-model-name="qwen3:4b">Qwen 3 · 4B</button>
+          <button class="model-recommendation" type="button" data-model-name="llama3.2:3b">Llama 3.2 · 3B</button>
+          <button class="model-recommendation" type="button" data-model-name="gemma3:4b">Gemma 3 · 4B</button>
+          <button class="model-recommendation" type="button" data-model-name="deepseek-r1:8b">DeepSeek R1 · 8B</button>
+        </div>
+        <form class="model-download-form" id="modelDownloadForm">
+          <label class="field-label" for="modelNameInput">Ollama model name</label>
+          <div class="model-download-controls">
+            <input id="modelNameInput" type="text" maxlength="200" placeholder="e.g. qwen3:4b" autocomplete="off" />
+            <button class="send-button" id="downloadModelButton" type="submit">Download</button>
+          </div>
+        </form>
+        <p class="model-download-status" id="modelDownloadStatus" role="status" aria-live="polite"></p>
+      </section>
+    </dialog>
 
     <dialog class="image-dialog" id="imageDialog" aria-labelledby="imageDialogTitle">
       <form class="image-dialog-card" id="imageForm">
