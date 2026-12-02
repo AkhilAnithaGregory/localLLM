@@ -20,12 +20,17 @@
       "preload.js",
       "index.html",
       "renderer.js",
-      "styles.css",
-      "README.md"
+      "styles.css"
     ],
     "mac": {
       "target": "dmg",
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "electronLanguages": [
+        "en-US"
+      ]
+    },
+    "dmg": {
+      "format": "UDBZ"
     },
     "win": {
       "target": "nsis"

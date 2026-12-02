@@ -52,3 +52,5 @@ npm run build:win
 ```
 
 Build the macOS app on a Mac and the Windows installer on Windows for the most reliable results. These builds are unsigned; macOS notarization and Windows code signing require the appropriate developer certificates. Ollama and ComfyUI are not bundled and must be installed separately on the target computer.
+
+The macOS build keeps only Electron's English locale and uses a compressed DMG to reduce the download size. The generated app targets the architecture of the build machine by default.
