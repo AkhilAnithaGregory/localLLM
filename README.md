@@ -25,7 +25,7 @@ Assistant replies support Markdown formatting, including headings, emphasis, lis
 
 ### Analyze images
 
-Use **Add image** to attach up to four local PNG, JPEG, or WebP images (10 MB each). Choose an Ollama model that supports vision; image support is model-dependent. Attachments are copied into the app's local data folder so they can be shown in saved chat history. They are sent only to the local Ollama endpoint.
+Use **Add image** to attach up to four local PNG, JPEG, or WebP images (10 MB each). Choose an Ollama model that supports vision; image support is model-dependent. Attachments are copied into the app's local data folder so they can be shown in saved chat history. They are sent only to the local Ollama endpoint. If a text-only model rejects images from earlier turns, OpenMind retries without those image payloads; a newly attached image still requires a vision model.
 
 ### Generate images
 

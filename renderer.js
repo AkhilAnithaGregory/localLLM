@@ -707,6 +707,7 @@ async function requestAssistantResponse(modelForRequest, editedMessageIndex) {
       context.filter((message) => message.role === 'user' && message.images?.length).slice(-2),
     );
     hasImageInput = imageMessages.size > 0;
+    const latestMessageHasImages = Boolean(context.at(-1)?.images?.length);
     const messages = await Promise.all(context.map(async (message) => ({
       role: message.role,
       content: message.content,
@@ -714,7 +715,17 @@ async function requestAssistantResponse(modelForRequest, editedMessageIndex) {
         images: await Promise.all(message.images.map(async (asset) => (await getImageData(asset)).base64)),
       }),
     })));
-    const response = await window.qwen.chat(modelForRequest, messages);
+    let response;
+    try {
+      response = await window.qwen.chat(modelForRequest, messages);
+    } catch (error) {
+      const errorMessage = error.message || '';
+      const unsupportedImages = /multimodal data provided|does not support multimodal/i.test(errorMessage);
+      if (!hasImageInput || latestMessageHasImages || !unsupportedImages) throw error;
+
+      const textOnlyMessages = messages.map(({ role, content }) => ({ role, content }));
+      response = await window.qwen.chat(modelForRequest, textOnlyMessages);
+    }
     history.push({
       role: 'assistant',
       model: modelForRequest,
