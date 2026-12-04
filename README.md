@@ -1,4 +1,4 @@
-# EverMind
+# OpenMind
 
 A local AI chat interface with runtime model selection, vision-model image input, and optional local image generation through ComfyUI.
 
@@ -6,7 +6,7 @@ A local AI chat interface with runtime model selection, vision-model image input
 
 - Node.js 20 or newer
 - [Ollama](https://ollama.com/download) installed and available on `PATH`
-- Ollama running locally (models can be downloaded from within EverMind)
+- Ollama running locally (models can be downloaded from within OpenMind)
 
 ## Run
 
@@ -18,6 +18,10 @@ npm start
 The app does not download or start a model automatically. It discovers models already installed in Ollama every 10 seconds, and remembers your selected model locally.
 
 Use **Models** in the composer to view installed models and download one directly through Ollama. The manager includes a few suggested models and accepts any model name from the Ollama library. Ollama must be installed and running locally.
+
+Use the conversations drawer on the left to create, switch between, and delete locally saved chats. Existing single-chat history is migrated when the app first starts with this version.
+
+Assistant replies support Markdown formatting, including headings, emphasis, lists, links, tables, and code blocks.
 
 ### Analyze images
 
@@ -50,6 +54,8 @@ npm run build:mac -- --x64
 # On Windows: creates an NSIS installer in dist/
 npm run build:win
 ```
+
+The macOS app and Dock use the OpenMind brain logo.
 
 Build the macOS app on a Mac and the Windows installer on Windows for the most reliable results. These builds are unsigned; macOS notarization and Windows code signing require the appropriate developer certificates. Ollama and ComfyUI are not bundled and must be installed separately on the target computer.
 

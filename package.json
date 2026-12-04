@@ -1,8 +1,9 @@
 {
   "name": "evermind-electron",
+  "author": "Akhil Anitha Gregory",
   "version": "1.0.0",
   "private": true,
-  "description": "A local AI chat app powered by Ollama",
+  "description": "OpenMind: a local AI chat app powered by Ollama",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -11,7 +12,7 @@
   },
   "build": {
     "appId": "com.evermind.local",
-    "productName": "EverMind",
+    "productName": "OpenMind",
     "directories": {
       "output": "dist"
     },
@@ -20,10 +21,12 @@
       "preload.js",
       "index.html",
       "renderer.js",
-      "styles.css"
+      "styles.css",
+      "assets/app-icon.png"
     ],
     "mac": {
       "target": "dmg",
+      "icon": "assets/app-icon.icns",
       "category": "public.app-category.productivity",
       "electronLanguages": [
         "en-US"
@@ -51,5 +54,9 @@
         "minimatch": "^11.0.10"
       }
     }
+  },
+  "dependencies": {
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.0"
   }
 }

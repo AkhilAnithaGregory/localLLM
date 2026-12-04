@@ -1,7 +1,15 @@
 const HISTORY_KEY = 'qwen-chat-history';
+const CONVERSATIONS_KEY = 'qwen-chat-conversations';
+const ACTIVE_CONVERSATION_KEY = 'qwen-active-conversation';
 const THEME_KEY = 'qwen-chat-theme';
 const MODEL_KEY = 'qwen-selected-model';
 const MAX_IMAGES = 4;
+const MARKDOWN_TAGS = [
+  'a', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'hr', 'li', 'ol', 'p', 'pre', 'strong', 'table', 'tbody', 'td', 'th', 'thead',
+  'tr', 'ul',
+];
+const MARKDOWN_ATTRIBUTES = ['align', 'colspan', 'href', 'rowspan', 'title'];
 const chat = document.getElementById('chat');
 const messageList = document.getElementById('messageList');
 const welcome = document.getElementById('welcome');
@@ -10,6 +18,11 @@ const sendButton = document.getElementById('sendButton');
 const clearButton = document.getElementById('clearButton');
 const errorBanner = document.getElementById('errorBanner');
 const themeButton = document.getElementById('themeButton');
+const workspace = document.getElementById('workspace');
+const conversationSidebar = document.getElementById('conversationSidebar');
+const sidebarToggle = document.getElementById('sidebarToggle');
+const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+const conversationList = document.getElementById('conversationList');
 const modelSelect = document.getElementById('modelSelect');
 const modelNotice = document.getElementById('modelNotice');
 const modelDialog = document.getElementById('modelDialog');
@@ -26,8 +39,13 @@ const generateButton = document.getElementById('generateButton');
 const generatedPreview = document.getElementById('generatedPreview');
 const generatedImage = document.getElementById('generatedImage');
 
-let history = readHistory();
-let selectedImages = [];
+let conversations = readConversations();
+let activeConversationId = readSetting(ACTIVE_CONVERSATION_KEY);
+if (!conversations.some((conversation) => conversation.id === activeConversationId)) {
+  activeConversationId = conversations[0]?.id || '';
+}
+let history = conversations.find((conversation) => conversation.id === activeConversationId)?.messages || [];
+let selectedImages = conversations.find((conversation) => conversation.id === activeConversationId)?.draftImages || [];
 let models = [];
 let selectedModel = readSetting(MODEL_KEY);
 let sending = false;
@@ -35,6 +53,7 @@ let loadingModels = false;
 let modelsUpdatePromise;
 let generatedAsset;
 const imageDataCache = new Map();
+input.value = conversations.find((conversation) => conversation.id === activeConversationId)?.draftText || '';
 
 function readSetting(key) {
   try {
@@ -47,35 +66,119 @@ function readSetting(key) {
 function readHistory() {
   try {
     const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((message) =>
-      message &&
-      (message.role === 'user' || message.role === 'assistant') &&
-      typeof message.content === 'string' &&
-      typeof message.createdAt === 'string',
-    ).map((message) => ({
-      ...message,
-      images: Array.isArray(message.images)
-        ? message.images.filter((image) =>
-          image &&
-          typeof image.id === 'string' &&
-          typeof image.name === 'string' &&
-          ['image/png', 'image/jpeg', 'image/webp'].includes(image.mimeType),
-        )
-        : [],
-    }));
+    return normalizeMessages(parsed);
   } catch (error) {
     showError(`Could not load saved chat history: ${error.message}`);
     return [];
   }
 }
 
-function saveHistory() {
+function normalizeImages(images) {
+  return Array.isArray(images)
+    ? images.filter((image) =>
+      image &&
+      typeof image.id === 'string' &&
+      typeof image.name === 'string' &&
+      ['image/png', 'image/jpeg', 'image/webp'].includes(image.mimeType),
+    )
+    : [];
+}
+
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.filter((message) =>
+    message &&
+    (message.role === 'user' || message.role === 'assistant') &&
+    typeof message.content === 'string' &&
+    typeof message.createdAt === 'string',
+  ).map((message) => ({
+    ...message,
+    images: normalizeImages(message.images),
+  }));
+}
+
+function formatConversationTitle(content) {
+  const title = content.replace(/\s+/g, ' ').trim();
+  return title.length > 38 ? `${title.slice(0, 37)}…` : title || 'New chat';
+}
+
+function readConversations() {
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    const stored = localStorage.getItem(CONVERSATIONS_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (!Array.isArray(parsed)) throw new Error('Saved conversations are not in a valid format.');
+      return parsed.filter((conversation) =>
+        conversation &&
+        typeof conversation.id === 'string' &&
+        conversation.id.length > 0,
+      ).map((conversation) => ({
+        id: conversation.id,
+        title: typeof conversation.title === 'string' ? conversation.title : 'New chat',
+        createdAt: typeof conversation.createdAt === 'string' ? conversation.createdAt : new Date().toISOString(),
+        updatedAt: typeof conversation.updatedAt === 'string' ? conversation.updatedAt : new Date().toISOString(),
+        messages: normalizeMessages(conversation.messages),
+        draftText: typeof conversation.draftText === 'string' ? conversation.draftText : '',
+        draftImages: normalizeImages(conversation.draftImages).slice(0, MAX_IMAGES),
+      }));
+    }
+
+    const legacyHistory = readHistory();
+    if (legacyHistory.length === 0) return [];
+    const firstUserMessage = legacyHistory.find((message) => message.role === 'user');
+    return [{
+      id: crypto.randomUUID(),
+      title: formatConversationTitle(firstUserMessage?.content || ''),
+      createdAt: legacyHistory[0].createdAt,
+      updatedAt: legacyHistory.at(-1).createdAt,
+      messages: legacyHistory,
+      draftText: '',
+      draftImages: [],
+    }];
   } catch (error) {
-    showError(`Could not save chat history: ${error.message}`);
+    showError(`Could not load saved conversations: ${error.message}`);
+    return [];
   }
+}
+
+function getActiveConversation() {
+  return conversations.find((conversation) => conversation.id === activeConversationId);
+}
+
+function saveConversations() {
+  try {
+    localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+    if (activeConversationId) {
+      localStorage.setItem(ACTIVE_CONVERSATION_KEY, activeConversationId);
+    } else {
+      localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+    }
+  } catch (error) {
+    showError(`Could not save conversations: ${error.message}`);
+  }
+}
+
+function saveHistory() {
+  const conversation = getActiveConversation();
+  if (!conversation) return;
+  conversation.messages = history;
+  conversation.updatedAt = new Date().toISOString();
+  const firstUserMessage = history.find((message) => message.role === 'user');
+  if (firstUserMessage && (!conversation.title || conversation.title === 'New chat')) {
+    conversation.title = formatConversationTitle(firstUserMessage.content);
+  } else if (!firstUserMessage) {
+    conversation.title = 'New chat';
+  }
+  saveConversations();
+  renderConversationList();
+}
+
+function saveActiveDraft() {
+  const conversation = getActiveConversation();
+  if (!conversation) return;
+  conversation.draftText = input.value;
+  conversation.draftImages = selectedImages;
+  saveConversations();
 }
 
 function showError(message) {
@@ -128,6 +231,7 @@ function appendImagePreviews(container, images, removable = false) {
       remove.addEventListener('click', () => {
         selectedImages = selectedImages.filter((image) => image.id !== asset.id);
         renderSelectedImages();
+        saveActiveDraft();
         updateSendButton();
       });
       card.append(remove);
@@ -145,7 +249,7 @@ function renderHistory() {
   messageList.replaceChildren();
   welcome.hidden = history.length > 0;
 
-  for (const message of history) {
+  history.forEach((message, index) => {
     const row = document.createElement('article');
     row.className = `message ${message.role}`;
 
@@ -154,7 +258,7 @@ function renderHistory() {
     if (message.role === 'assistant') {
       const avatar = document.createElement('span');
       avatar.className = 'avatar';
-      avatar.textContent = 'q';
+      avatar.textContent = 'O';
       meta.append(avatar);
     }
     const name = document.createElement('span');
@@ -167,7 +271,15 @@ function renderHistory() {
 
     const content = document.createElement('div');
     content.className = 'message-content';
-    if (message.content) content.textContent = message.content;
+    if (message.role === 'assistant' && message.content) {
+      const html = window.marked.parse(message.content);
+      content.innerHTML = window.DOMPurify.sanitize(html, {
+        ALLOWED_TAGS: MARKDOWN_TAGS,
+        ALLOWED_ATTR: MARKDOWN_ATTRIBUTES,
+      });
+    } else if (message.content) {
+      content.textContent = message.content;
+    }
     row.append(meta, content);
     if (message.images?.length) {
       const previews = document.createElement('div');
@@ -175,10 +287,185 @@ function renderHistory() {
       appendImagePreviews(previews, message.images);
       row.append(previews);
     }
+
+    const actions = document.createElement('div');
+    actions.className = 'message-actions';
+    const copyButton = document.createElement('button');
+    copyButton.className = 'message-action';
+    copyButton.type = 'button';
+    copyButton.title = 'Copy message';
+    copyButton.setAttribute('aria-label', 'Copy message');
+    copyButton.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="2"></rect><path d="M13 6V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"></path></svg>';
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(message.content);
+        copyButton.title = 'Copied';
+        copyButton.setAttribute('aria-label', 'Copied');
+        setTimeout(() => {
+          copyButton.title = 'Copy message';
+          copyButton.setAttribute('aria-label', 'Copy message');
+        }, 1200);
+      } catch (error) {
+        showError(`Could not copy message: ${error.message}`);
+      }
+    });
+    actions.append(copyButton);
+
+    if (message.role === 'user') {
+      const editButton = document.createElement('button');
+      editButton.className = 'message-action message-edit-action';
+      editButton.type = 'button';
+      editButton.title = 'Edit message and regenerate response';
+      editButton.setAttribute('aria-label', 'Edit message and regenerate response');
+      editButton.disabled = sending;
+      editButton.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4 4 4M3 17l4-.8L16.6 6.6a2.1 2.1 0 0 0-3-3L4 13.2 3 17Z"></path></svg>';
+      editButton.addEventListener('click', () => startEditingMessage(index, message));
+      actions.append(editButton);
+    }
+
+    row.append(actions);
     messageList.append(row);
-  }
+  });
 
   chat.scrollTop = history.length > 0 ? chat.scrollHeight : 0;
+}
+
+function renderConversationList() {
+  conversationList.replaceChildren();
+  const sortedConversations = [...conversations].sort((first, second) =>
+    second.updatedAt.localeCompare(first.updatedAt),
+  );
+
+  for (const conversation of sortedConversations) {
+    const entry = document.createElement('div');
+    entry.className = 'conversation-entry';
+    const selectButton = document.createElement('button');
+    selectButton.className = 'conversation-select';
+    selectButton.type = 'button';
+    selectButton.textContent = conversation.title || 'New chat';
+    selectButton.title = conversation.title || 'New chat';
+    selectButton.setAttribute('aria-current', conversation.id === activeConversationId ? 'page' : 'false');
+    selectButton.addEventListener('click', () => activateConversation(conversation.id));
+
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'conversation-delete';
+    deleteButton.type = 'button';
+    deleteButton.textContent = '×';
+    deleteButton.title = 'Delete conversation';
+    deleteButton.setAttribute('aria-label', `Delete ${conversation.title || 'New chat'}`);
+    deleteButton.addEventListener('click', () => deleteConversation(conversation.id));
+    entry.append(selectButton, deleteButton);
+    conversationList.append(entry);
+  }
+}
+
+function updateSidebarState() {
+  const isMobile = window.matchMedia('(max-width: 700px)').matches;
+  const isOpen = isMobile
+    ? workspace.classList.contains('sidebar-open')
+    : !workspace.classList.contains('sidebar-collapsed');
+  conversationSidebar.inert = !isOpen;
+  conversationSidebar.setAttribute('aria-hidden', String(!isOpen));
+  sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+  sidebarBackdrop.hidden = !isMobile || !isOpen;
+}
+
+function canScrollVertically(element, deltaY) {
+  return deltaY < 0
+    ? element.scrollTop > 0
+    : element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+}
+
+function closeMobileSidebar() {
+  if (!window.matchMedia('(max-width: 700px)').matches) return;
+  workspace.classList.remove('sidebar-open');
+  updateSidebarState();
+}
+
+function activateConversation(id) {
+  if (sending || id === activeConversationId) {
+    closeMobileSidebar();
+    return;
+  }
+  const conversation = conversations.find((entry) => entry.id === id);
+  if (!conversation) return;
+
+  saveActiveDraft();
+  activeConversationId = id;
+  history = conversation.messages;
+  selectedImages = conversation.draftImages;
+  input.value = conversation.draftText;
+  input.style.height = 'auto';
+  renderSelectedImages();
+  renderHistory();
+  renderConversationList();
+  hideError();
+  updateSendButton();
+  saveConversations();
+  closeMobileSidebar();
+}
+
+function createConversation() {
+  if (sending) return;
+  const hadActiveConversation = Boolean(getActiveConversation());
+  if (hadActiveConversation) saveActiveDraft();
+
+  const conversation = {
+    id: crypto.randomUUID(),
+    title: 'New chat',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    messages: [],
+    draftText: hadActiveConversation ? '' : input.value,
+    draftImages: hadActiveConversation ? [] : selectedImages,
+  };
+  conversations.unshift(conversation);
+  activeConversationId = conversation.id;
+  history = conversation.messages;
+  selectedImages = conversation.draftImages;
+  input.value = conversation.draftText;
+  input.style.height = 'auto';
+  saveConversations();
+  renderConversationList();
+  renderHistory();
+  renderSelectedImages();
+  hideError();
+  updateSendButton();
+  closeMobileSidebar();
+  input.focus();
+}
+
+async function deleteConversation(id) {
+  if (sending) return;
+  const conversation = conversations.find((entry) => entry.id === id);
+  if (!conversation) return;
+  if (!window.confirm(`Delete "${conversation.title || 'New chat'}"? This cannot be undone.`)) return;
+  if (id === activeConversationId) saveActiveDraft();
+
+  conversations = conversations.filter((entry) => entry.id !== id);
+  if (id === activeConversationId) {
+    activeConversationId = conversations[0]?.id || '';
+    const nextConversation = getActiveConversation();
+    history = nextConversation?.messages || [];
+    selectedImages = nextConversation?.draftImages || [];
+    input.value = nextConversation?.draftText || '';
+    input.style.height = 'auto';
+    renderHistory();
+    renderSelectedImages();
+    updateSendButton();
+  }
+  saveConversations();
+  renderConversationList();
+
+  const imageIds = [
+    ...conversation.messages.flatMap((message) => message.images || []).map((image) => image.id),
+    ...conversation.draftImages.map((image) => image.id),
+  ];
+  try {
+    await window.qwen.deleteImages(imageIds);
+  } catch (error) {
+    showError(`Could not remove images from the deleted conversation: ${error.message}`);
+  }
 }
 
 function renderSelectedImages() {
@@ -318,27 +605,87 @@ function updateModels() {
   return modelsUpdatePromise;
 }
 
-async function sendMessage(text) {
-  const content = text.trim();
-  if ((!content && selectedImages.length === 0) || sending || !selectedModel) return;
+function startEditingMessage(index, message) {
+  if (sending) return;
   hideError();
 
-  const modelForRequest = selectedModel;
-  const attachedImages = selectedImages;
-  history.push({
-    role: 'user',
-    content: content || 'Please describe the attached image.',
-    images: attachedImages,
-    createdAt: new Date().toISOString(),
+  const row = messageList.children[index];
+  const content = row?.querySelector('.message-content');
+  if (!content) return;
+
+  const editor = document.createElement('textarea');
+  editor.className = 'message-edit-input';
+  editor.value = message.content;
+  editor.setAttribute('aria-label', 'Edit your message');
+  editor.rows = Math.min(8, Math.max(3, message.content.split('\n').length));
+
+  const controls = document.createElement('div');
+  controls.className = 'message-edit-actions';
+  const cancelButton = document.createElement('button');
+  cancelButton.className = 'clear-button';
+  cancelButton.type = 'button';
+  cancelButton.textContent = 'Cancel';
+  cancelButton.addEventListener('click', renderHistory);
+
+  const saveButton = document.createElement('button');
+  saveButton.className = 'send-button';
+  saveButton.type = 'button';
+  saveButton.textContent = 'Save & regenerate';
+  saveButton.addEventListener('click', () => {
+    void saveEditedMessage(index, editor.value);
   });
-  selectedImages = [];
+
+  controls.append(cancelButton, saveButton);
+  content.replaceChildren(editor, controls);
+  editor.focus();
+  editor.setSelectionRange(editor.value.length, editor.value.length);
+}
+
+async function saveEditedMessage(index, updatedText) {
+  if (sending) return;
+  const message = history[index];
+  if (!message || message.role !== 'user') return;
+  if (!selectedModel) {
+    showError('Select an installed model before regenerating a response.');
+    return;
+  }
+
+  const content = updatedText.trim();
+  if (!content && !message.images?.length) {
+    showError('A message cannot be empty.');
+    return;
+  }
+
+  const removedMessages = history.slice(index + 1);
+  const removedImageIds = removedMessages.flatMap((entry) => entry.images || []).map((image) => image.id);
+  history = history.slice(0, index + 1);
+  message.content = content || 'Please describe the attached image.';
+  message.createdAt = new Date().toISOString();
+  if (!history.slice(0, index).some((entry) => entry.role === 'user')) {
+    const conversation = getActiveConversation();
+    if (conversation) conversation.title = formatConversationTitle(message.content);
+  }
   saveHistory();
-  renderSelectedImages();
   renderHistory();
-  input.value = '';
-  input.style.height = 'auto';
+  hideError();
+
+  await requestAssistantResponse(selectedModel, index);
+  if (removedImageIds.length > 0) {
+    try {
+      await window.qwen.deleteImages(removedImageIds);
+    } catch (error) {
+      showError(`Could not remove images from the replaced conversation: ${error.message}`);
+    }
+  }
+}
+
+async function requestAssistantResponse(modelForRequest, editedMessageIndex) {
+  if (sending) return;
   sending = true;
   updateSendButton();
+  messageList.querySelectorAll('.message-edit-action').forEach((button) => {
+    button.disabled = true;
+  });
 
   const typing = document.createElement('article');
   typing.className = 'message assistant';
@@ -350,11 +697,16 @@ async function sendMessage(text) {
   messageList.append(typing);
   chat.scrollTop = chat.scrollHeight;
 
+  let hasImageInput = false;
   try {
-    const context = history.slice(-100);
+    const contextStart = editedMessageIndex === undefined
+      ? Math.max(0, history.length - 100)
+      : Math.max(0, editedMessageIndex - 99);
+    const context = history.slice(contextStart, contextStart + 100);
     const imageMessages = new Set(
       context.filter((message) => message.role === 'user' && message.images?.length).slice(-2),
     );
+    hasImageInput = imageMessages.size > 0;
     const messages = await Promise.all(context.map(async (message) => ({
       role: message.role,
       content: message.content,
@@ -372,13 +724,44 @@ async function sendMessage(text) {
     });
     saveHistory();
   } catch (error) {
-    showError(error.message || 'The request to Ollama failed.');
+    const message = error.message || 'The request to Ollama failed.';
+    if (hasImageInput && /multimodal data provided|does not support multimodal/i.test(message)) {
+      showError(
+        `The selected model (${modelForRequest}) does not support images. Switch to a vision-capable model such as gemma3:4b, then edit this prompt to regenerate it.`,
+      );
+    } else {
+      showError(message);
+    }
   } finally {
     sending = false;
     updateSendButton();
     renderHistory();
     input.focus();
   }
+}
+
+async function sendMessage(text) {
+  const content = text.trim();
+  if ((!content && selectedImages.length === 0) || sending || !selectedModel) return;
+  if (!getActiveConversation()) createConversation();
+  hideError();
+
+  const modelForRequest = selectedModel;
+  const attachedImages = selectedImages;
+  history.push({
+    role: 'user',
+    content: content || 'Please describe the attached image.',
+    images: attachedImages,
+    createdAt: new Date().toISOString(),
+  });
+  selectedImages = [];
+  saveHistory();
+  renderSelectedImages();
+  renderHistory();
+  input.value = '';
+  input.style.height = 'auto';
+  saveActiveDraft();
+  await requestAssistantResponse(modelForRequest);
 }
 
 async function chooseImages() {
@@ -392,6 +775,7 @@ async function chooseImages() {
     const chosen = await window.qwen.chooseImages(remaining);
     selectedImages = [...selectedImages, ...chosen];
     renderSelectedImages();
+    saveActiveDraft();
     updateSendButton();
   } catch (error) {
     showError(error.message || 'Could not open the image picker.');
@@ -468,6 +852,59 @@ document.getElementById('composer').addEventListener('submit', (event) => {
   sendMessage(input.value);
 });
 
+sidebarToggle.addEventListener('click', () => {
+  if (window.matchMedia('(max-width: 700px)').matches) {
+    workspace.classList.toggle('sidebar-open');
+  } else {
+    workspace.classList.toggle('sidebar-collapsed');
+  }
+  updateSidebarState();
+});
+
+workspace.addEventListener('wheel', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || target.closest('.chat')) return;
+
+  const conversationListElement = target.closest('.conversation-list');
+  if (conversationListElement && canScrollVertically(conversationListElement, event.deltaY)) return;
+  chat.scrollTop += event.deltaY;
+}, { passive: true });
+
+let touchScrollY = null;
+let touchConversationList = null;
+workspace.addEventListener('touchstart', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const touch = event.touches[0];
+  if (!target || !touch || target.closest('.chat')) {
+    touchScrollY = null;
+    touchConversationList = null;
+    return;
+  }
+  touchScrollY = touch.clientY;
+  touchConversationList = target.closest('.conversation-list');
+}, { passive: true });
+
+workspace.addEventListener('touchmove', (event) => {
+  const touch = event.touches[0];
+  if (touchScrollY === null || !touch) return;
+  const deltaY = touchScrollY - touch.clientY;
+  touchScrollY = touch.clientY;
+  if (touchConversationList && canScrollVertically(touchConversationList, deltaY)) return;
+  chat.scrollTop += deltaY;
+}, { passive: true });
+
+workspace.addEventListener('touchend', () => {
+  touchScrollY = null;
+  touchConversationList = null;
+}, { passive: true });
+workspace.addEventListener('touchcancel', () => {
+  touchScrollY = null;
+  touchConversationList = null;
+}, { passive: true });
+
+sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+document.getElementById('newConversationButton').addEventListener('click', createConversation);
+
 document.getElementById('modelManagerButton').addEventListener('click', () => {
   modelDownloadStatus.textContent = '';
   modelDialog.showModal();
@@ -524,6 +961,7 @@ modelDownloadForm.addEventListener('submit', async (event) => {
 input.addEventListener('input', () => {
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+  saveActiveDraft();
   updateSendButton();
 });
 
@@ -535,7 +973,7 @@ input.addEventListener('keydown', (event) => {
 });
 
 clearButton.addEventListener('click', async () => {
-  if (history.length === 0 && selectedImages.length === 0) return;
+  if (sending || (history.length === 0 && selectedImages.length === 0)) return;
   const imageIds = [
     ...history.flatMap((message) => message.images || []).map((image) => image.id),
     ...selectedImages.map((image) => image.id),
@@ -543,6 +981,7 @@ clearButton.addEventListener('click', async () => {
   history = [];
   selectedImages = [];
   saveHistory();
+  saveActiveDraft();
   renderSelectedImages();
   hideError();
   renderHistory();
@@ -602,6 +1041,8 @@ document.querySelectorAll('[data-prompt]').forEach((button) => {
   button.addEventListener('click', () => sendMessage(button.dataset.prompt));
 });
 
+window.addEventListener('resize', updateSidebarState);
+
 try {
   const savedTheme = localStorage.getItem(THEME_KEY);
   setTheme(savedTheme === 'light' ? 'light' : 'dark');
@@ -612,6 +1053,9 @@ try {
 
 renderHistory();
 renderSelectedImages();
+renderConversationList();
+saveConversations();
+updateSidebarState();
 updateSendButton();
 updateModels();
 setInterval(updateModels, 10_000);

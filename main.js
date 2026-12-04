@@ -1,7 +1,12 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage } = require('electron');
+const { existsSync } = require('node:fs');
 const { randomInt, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+
+const previousUserDataPath = app.getPath('userData');
+app.setName('OpenMind');
+if (existsSync(previousUserDataPath)) app.setPath('userData', previousUserDataPath);
 
 const OLLAMA_URL = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
 const COMFYUI_URL = (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, '');
@@ -39,6 +44,19 @@ function createWindow() {
 
   win.loadFile('index.html');
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('context-menu', (event, params) => {
+    event.preventDefault();
+    const template = [];
+    if (params.isEditable) {
+      template.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' });
+    }
+    template.push({ role: 'copy', enabled: Boolean(params.selectionText) });
+    if (params.isEditable) {
+      template.push({ role: 'paste' }, { role: 'delete' });
+    }
+    template.push({ type: 'separator' }, { role: 'selectAll' });
+    Menu.buildFromTemplate(template).popup({ window: win });
+  });
   win.webContents.on('will-navigate', (event, url) => {
     if (url !== `file://${path.join(__dirname, 'index.html')}`) {
       event.preventDefault();
@@ -382,6 +400,9 @@ ipcMain.handle('imagegen:save', async (_event, { base64, mimeType, fileName } = 
 });
 
 app.whenReady().then(() => {
+  if (app.dock) {
+    app.dock.setIcon(nativeImage.createFromPath(path.join(__dirname, 'assets/app-icon.png')));
+  }
   createWindow();
 
   app.on('activate', () => {

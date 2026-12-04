@@ -4,24 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101114" />
-    <title>EverMind — Local AI</title>
+    <title>OpenMind</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <a class="brand" href="#" aria-label="EverMind home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 40 40">
-              <path d="M20 6c-3-3-8-1-8 3-4 0-6 4-4 7-3 3-1 8 2 9-1 4 2 7 6 6 1 4 7 4 8 0 4 1 7-2 6-6 3-2 5-6 2-9 2-3 0-7-4-7 0-4-5-6-8-3Z"></path>
-              <path d="M20 8v24m0-16-6-4m6 11 7-5m-7 9-6-3"></path>
-              <circle cx="14" cy="12" r="1.5"></circle>
-              <circle cx="27" cy="17" r="1.5"></circle>
-              <circle cx="14" cy="25" r="1.5"></circle>
-            </svg>
-          </span>
-          <span class="brand-name">EverMind</span>
-        </a>
+        <div class="topbar-brand-group">
+          <button class="icon-button drawer-toggle" id="sidebarToggle" type="button" aria-label="Toggle conversations drawer" aria-controls="conversationSidebar" aria-expanded="false" title="Toggle conversations">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
+          <a class="brand" href="#" aria-label="OpenMind home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 40 40">
+                <path d="M20 6c-3-3-8-1-8 3-4 0-6 4-4 7-3 3-1 8 2 9-1 4 2 7 6 6 1 4 7 4 8 0 4 1 7-2 6-6 3-2 5-6 2-9 2-3 0-7-4-7 0-4-5-6-8-3Z"></path>
+                <path d="M20 8v24m0-16-6-4m6 11 7-5m-7 9-6-3"></path>
+                <circle cx="14" cy="12" r="1.5"></circle>
+                <circle cx="27" cy="17" r="1.5"></circle>
+                <circle cx="14" cy="25" r="1.5"></circle>
+              </svg>
+            </span>
+            <span class="brand-name">OpenMind</span>
+          </a>
+        </div>
         <div class="topbar-actions">
           <button class="icon-button" id="themeButton" type="button" aria-label="Switch to light theme" title="Toggle theme">
             <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
@@ -30,6 +35,17 @@
         </div>
       </header>
 
+      <div class="workspace" id="workspace">
+        <aside class="conversation-sidebar" id="conversationSidebar" aria-label="Saved conversations">
+          <div class="sidebar-heading">
+            <h2>Conversations</h2>
+            <button class="new-conversation-button" id="newConversationButton" type="button">
+              <span aria-hidden="true">+</span> New chat
+            </button>
+          </div>
+          <nav class="conversation-list" id="conversationList" aria-label="Conversation history"></nav>
+        </aside>
+        <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close conversations drawer" tabindex="-1" hidden></button>
       <main class="conversation">
         <section class="chat" id="chat" aria-label="Conversation" aria-live="polite">
           <div class="welcome" id="welcome">
@@ -75,7 +91,7 @@
           <div class="error-banner" id="errorBanner" role="alert" hidden></div>
           <form class="composer" id="composer">
             <div class="image-strip" id="selectedImages" aria-label="Images attached to your message" hidden></div>
-            <textarea id="userInput" rows="1" maxlength="20000" placeholder="Message EverMind..." aria-label="Message EverMind"></textarea>
+            <textarea id="userInput" rows="1" maxlength="20000" placeholder="Message OpenMind..." aria-label="Message OpenMind"></textarea>
             <div class="composer-footer">
               <div class="composer-tools">
                 <div class="model-picker">
@@ -106,6 +122,7 @@
           <p class="copyright">© Designed and developed by Akhil Anitha Gregory . 2026</p>
         </div>
       </main>
+      </div>
     </div>
 
     <dialog class="image-dialog model-dialog" id="modelDialog" aria-labelledby="modelDialogTitle">
@@ -170,6 +187,8 @@
         </div>
       </form>
     </dialog>
+    <script src="node_modules/marked/lib/marked.umd.js"></script>
+    <script src="node_modules/dompurify/dist/purify.min.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>
